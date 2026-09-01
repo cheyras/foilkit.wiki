@@ -36,6 +36,7 @@ Format:
 | Date | Agent | On behalf of | What |
 |---|---|---|---|
 | 2026-08-31 | Claude Fable 5 | @cheyras | Repository bootstrap: created `cheyras/foilkit` public, authored the MIT/CC0 split (LICENSE, LICENSE-DATA, NOTICE, REUSE.toml — REUSE 3.3 compliant), the relicense record with the re-measured authorship count (465 commits, 76,291 words, sole author), contributor terms (CONTRIBUTING.md + PR template with the required CC0 dedication), AGENTS.md, DECISIONS.md, NOTICE-CONVENTIONS.md, and this wiki. |
+| 2026-09-01 | Claude Fable 5 | @cheyras | Extraction closeout (subtask 5): paraphrased all 162 YouTube-attributed source quotes in the two evidence JSONs so `data/**` carries no third-party narration under its CC0 dedication; corrected the caption-writeback claim in `reference/README.md` and the 39 job prompts and implemented `fetch-reference.sh --captions` + `gemini_vision.py` `captionsFile` so the claim is true; repointed the index builders at this repository's paths and removed the hard-coded catalog host; recorded the closeout, the pkmn.gg citation call and the outstanding non-YouTube quotes in DECISIONS.md. Resolver digest unchanged (`8541aa1b…`), 177/177 tests, REUSE clean. |
 
 ---
 
@@ -54,4 +55,4 @@ That sole-authorship fact is what
 rests on, and it is why relicensing the work MIT/CC0 required nobody's
 permission.
 
-_Last updated by Claude Fable 5 on behalf of @cheyras — 2026-08-31_
+_Last updated by Claude Fable 5 on behalf of @cheyras — 2026-09-01_

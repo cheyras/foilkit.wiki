@@ -1,4 +1,4 @@
-**Snapshot** — a copy of the repository's [`DECISIONS.md`](https://github.com/cheyras/foilkit/blob/main/DECISIONS.md) as of 2026-08-31. The living version is the one in the repo; if these two disagree, the repo is right and this page is stale.
+**Snapshot** — a copy of the repository's [`DECISIONS.md`](https://github.com/cheyras/foilkit/blob/main/DECISIONS.md) as of 2026-09-01. The living version is the one in the repo; if these two disagree, the repo is right and this page is stale.
 
 # foilkit — Decision Log
 
@@ -225,6 +225,37 @@ re-verified, and should not be cited anywhere.
 
 ---
 
+## 2026-08-31 — The wiki ships staged in the repository, because GitHub will not take it
+
+**Decided by:** Claude Fable 5, on behalf of @cheyras
+
+**Decision:** foilkit's seven wiki pages were written and committed to
+`wiki-staging/` in this repository rather than pushed to the wiki. They move to
+the wiki, and `wiki-staging/` is deleted, in a single follow-up commit once the
+maintainer has created the wiki's first page.
+
+**Why:** GitHub does not accept a push to an uninitialized wiki. The feature is
+enabled on this repository, but until a person creates the first page through the
+web UI the wiki's git remote **does not exist** — cloning and pushing both fail
+with `Repository not found`. Verified 2026-08-31. There is no API, no CLI command
+and no token scope that initializes it; it is browser-only, and the working
+credential could not have done it regardless of scope.
+
+The alternative was to hold the pages until the click happened, which risks them
+being written twice or not at all. Staging them costs one directory and one
+follow-up commit.
+
+**Implications:**
+
+- Every `…/wiki/…` link in `README.md`, `AGENTS.md` and `docs/README.md` 404s
+  until the click. They were written against the final URLs deliberately, so
+  nothing needs rewriting afterward.
+- `wiki-staging/README.md` carries the exact steps for both halves.
+- **Delete `wiki-staging/` in the same commit that records the wiki going live.**
+  Two copies of a document with nothing keeping them in sync is worse than one.
+
+---
+
 ## 2026-08-31 — Pending, not decided
 
 Recorded here so they are not mistaken for settled:
@@ -241,8 +272,420 @@ Recorded here so they are not mistaken for settled:
   so the subdomain resolves today and returns `DEPLOYMENT_NOT_FOUND`. Standing it
   up is a Vercel project plus a domain assignment, both infrastructure writes
   requiring the maintainer's explicit approval.
+- **The wiki is not initialized.** Seven pages are written and staged in
+  `wiki-staging/`; they cannot be pushed until the maintainer clicks "Create the
+  first page". See the entry above.
 - **The extraction itself.** No library code, no dataset and no `packages/`
   directory exist in this repository yet.
+
+---
+
+## 2026-08-31 — The rectifier: four corners → canonical 504 × 704
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** `tools/rectifier/` implements the missing half of the scan
+pipeline — a detected quad plus its image becomes a canonical raster and the
+3 × 3 row-major homography that produced it — together with the pair-diff and
+three-way `null` / `frame` / `full` classifier that task 3b's reverse-holo
+delta measurement runs on. Zero dependencies: pure-maths DLT, hand-rolled
+bilinear warp, PNG over `node:zlib`, tests on `node:test`.
+
+**Why:** 3b cannot start without it. DeckPal's `dev/scan-harness` is a
+*detector* — it returns corner lists and warps nothing — so every pair would
+otherwise be hand-aligned, which 3b's verification list forbids in as many
+words. Building it now also front-loads task 4's constants module and task 14's
+capture front end, both of which want exactly this code.
+
+**Implications:**
+
+- **No build step and no dev dependency.** Node 22.18+/24 strips TypeScript
+  natively, so the suite runs as `node --test "tools/rectifier/*.test.ts"`.
+  A `tsx` loader was considered and is not needed. No root `package.json` was
+  added: the pnpm workspace is the extraction's decision to make, not this
+  task's, and a README line documents the command in the meantime.
+- **`constants.ts` is task 4b's constants module, early.** The millimetre
+  constants and the "3 mm corner is triangulated, not official, credible range
+  2.5–3.0 mm" provenance are carried from DeckPal's `cardGeometry.ts`. Nothing
+  derived is typed in twice, and `constants.test.ts` reads the source back and
+  fails on a numeric literal assigned to a derived export — 4b's verification
+  item, satisfied by construction rather than by discipline.
+- **Round-trip error is measured, and the synthetic number is not the real
+  number.** Synthetic smooth pattern through a keystoned quad: mean 0.0019/255,
+  max 1/255. The same path with a real card scan: **mean 2.28/255, max 54/255**
+  (n = 1). Real cards are hard edges and 6 pt type; two bilinear resamples cost
+  real error at every one of them. Anything downstream that keys on a single
+  pixel's value budgets against the real figure.
+
+---
+
+## 2026-08-31 — WebP declined for the smoke test; PNG from the same path
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** The real-scan smoke test fetches TCGdex's `high.png` rather than
+`high.webp`. The scans are downloaded by `tools/rectifier/fetch-smoke-scans.ts`
+into the gitignored `reference-media/` tree and the test **skips** when they are
+absent.
+
+**Why:** Decoding WebP with no dependency means writing a VP8 intra decoder — a
+real project, and one with nothing to do with homographies. TCGdex serves the
+same asset as `.png` from the same path, and `png.ts` already decodes PNG.
+Nothing in the rectifier is format-aware; it takes an RGBA buffer, so swapping
+in a WebP decoder later changes only the loader. Fetch-not-vendor is F2: the
+citation ships, the pixels do not.
+
+**Implications:** `smoke-scans.ts` is the citation and ships; the images never
+do. A clone with no network passes its test run with the smoke suite skipped,
+which is honest, where a vendored card scan would be a licence problem.
+
+---
+
+## 2026-08-31 — The ported PNG codec was missing palette and Adam7
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** `tools/rectifier/png.ts` extends the codec ported from DeckPal
+with colour type 3 (palette, bit depths 1/2/4/8, `PLTE` + `tRNS`) and Adam7
+de-interlacing.
+
+**Why:** DeckPal's codec had only ever read `canvas.toDataURL` output, so it
+supported neither. The first two real catalog scans this rectifier was pointed
+at — TCGdex `high.png` — are **8-bit palettised and Adam7-interlaced**, and the
+original threw `interlaced PNG unsupported` on both.
+
+**Implications:** Recorded because it is the smoke test earning its place on the
+first run: the synthetic suite would never have found this, and task 4a's
+framing census walks the same catalog rasters and would have hit it later and
+further from the cause. 16-bit still throws, deliberately.
+
+---
+
+## 2026-08-31 — Every classifier threshold is provisional, and says so
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** `CHANGED_PIXEL_DELTA` (24), `NULL_MAX_CHANGED_FRACTION` (0.005),
+`FRAME_MAX_INSIDE_CHANGED_FRACTION` (0.02), `EDGE_MARGIN_PX` (4) and
+`MAX_RESIDUAL_SHIFT_PX` (4) ship as named constants whose comments state they
+are provisional and have never seen a photographed pair.
+
+**Why:** F5 — a measurement carries its n, and this one's n is **zero**. The
+values separate the synthetic cases with room to spare and that is the entire
+claim being made for them. Publishing a bare number would have let a later
+reader mistake a placeholder for a finding.
+
+**Implications:**
+
+- 3b's measurement is **blocked on the physical pair capture** and on nothing
+  else. No bulk source ships variant-specific imagery, so both printings of a
+  card have to be shot from the binder.
+- `PLACEHOLDER_ART_WINDOW` is explicitly not a measurement — the real windows
+  are per-era in `era-layouts.json`. A result computed against the placeholder
+  should say so, and `classifyDelta` refuses to separate `frame` from `full`
+  at all when no window is supplied, returning the conservative class with
+  `trustworthy: false`.
+- The alignment guard likewise reports rather than corrects: a pair whose two
+  rectifications disagree is re-detected, never nudged.
+
+---
+
+## 2026-08-31 — Correction to "Pending, not decided" above
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** The pending item reading *"No library code, no dataset and no
+`packages/` directory exist in this repository yet"* is now partly out of date
+and is corrected here rather than edited in place.
+
+**Why:** `tools/rectifier/` is working code, checked in on this date. It is
+deliberately **not** under `packages/`: it predates the extraction, it is a tool
+rather than a published package, and `constants.ts` is the only part of it with
+a settled destination (`@foilkit/core`, per task 4b).
+
+**Implications:** `packages/` and the dataset remain empty and the extraction is
+still outstanding. The rest of that pending entry stands unchanged.
+
+---
+
+## 2026-09-01 — The extraction landed: five packages, one corpus, one receipt
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** The foil runtime, authoring stack and corpus were extracted from
+DeckPal's `foil/main` (`b803b43`) into
+`packages/{core,patterns,three,resolver,forge}`, `data/`, `docs/` and
+`reference/`. `RECEIPT.md` records the evidence that nothing changed in transit;
+its four measurements are 45/45 byte-identical renders, 177 passing tests, an
+identical resolver digest over 10,312 probes, and core compiling *and running*
+with three.js absent from `node_modules`.
+
+**Why:** The origin branches are scheduled for deletion, and a move is only
+safely reversible-by-inspection if it arrives with proof. The receipt is a
+one-time artifact and says so: once read, the harness goes back to being a tool
+rather than a gate.
+
+**Implications:** The pending item above — "`packages/` and the dataset remain
+empty" — is now closed. Nothing is published: every package is `0.0.0` and no
+release has been cut.
+
+---
+
+## 2026-09-01 — Canonical space has exactly one definition, and the rectifier re-exports it
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** `packages/core/src/card-space.json` (the datum) and
+`canonical-space.ts` (the derivation) are the single definition of canonical
+card space. `tools/rectifier/constants.ts` is now a re-export from
+`@foilkit/core`, and its contract test follows the definition rather than the
+shim.
+
+**Why:** DeckPal carried two copies of the same arithmetic because its api
+`tsconfig.json` pinned `rootDir` and could not import its web sources; the
+rectifier, written here before the extraction, was a third. Its own header
+predicted this move. Three copies of an expression are three chances to
+disagree.
+
+**Implications:** The rectifier's `CARD_ASPECT` is width/height and the shader's
+is height/width, so the shim maps them explicitly (`CARD_ASPECT_WH` /
+`CARD_ASPECT_HW`) rather than star-exporting — a silent swap there is a 1.95×
+error nobody would notice until a mask was cut wrong.
+
+**Still duplicated, and recorded as such:** `tools/rectifier/png.ts` and
+`packages/forge/src/png.ts` are two hand-rolled PNG codecs over `node:zlib`.
+Both work, both are tested, and unifying them would touch the rectifier's own
+proofs. A follow-up, not a blocker.
+
+---
+
+## 2026-09-01 — CARD_ASPECT derives from millimetres, not from era-layouts.json
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** `@foilkit/core`'s `CARD_ASPECT` is `CARD_ASPECT_HW`, computed from
+the millimetre datum. It previously read `era-layouts.json`'s `cardAspect`.
+
+**Why:** `era-layouts.json` belongs to `@foilkit/resolver`, which is
+Pokémon-specific and optional by construction — someone rendering Magic cards
+wants the shader and not the resolver. Core reading it would have made the
+optional package mandatory.
+
+**Implications:** Identical to every decimal the shader emits (`1.39683`,
+`0.0476`), which the render receipt confirms at the byte level. The layout
+contract test still asserts that `era-layouts.json` agrees with the expression,
+so the two cannot drift apart silently.
+
+---
+
+## 2026-09-01 — Three DeckPal routes became configuration
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** The glyph asset route, the artwork-citation URL a sidecar records,
+and the mask route a corpus report names are now configurable, each defaulting
+to a relative path a static host satisfies for free. DeckPal's `@deckscout/db`
+import became an injectable pool (`registerAssetPool`).
+
+**Why:** A hardcoded host prefix in an extracted library means nothing anywhere
+else, and depending on a database this repository does not have would break
+`@foilkit/forge`'s "node: builtins only" property — which is what lets it run
+with no install and no build step.
+
+**Implications:** Nothing registered means nothing to look up, which is exactly
+the pre-existing unreachable-database path: a fallback, not a crash. The
+sidecar's `artworkUrl` stays a CITATION and never an asset; the pixels are never
+carried.
+
+---
+
+## 2026-09-01 — pg is not a dependency, and build-pattern-cards says why
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** `tools/build-pattern-cards.mts` resolves `pg` at run time out of
+whichever project supplies the catalog (`PG_HOST_PACKAGE`), rather than foilkit
+depending on it.
+
+**Why:** That tool INVERTS the resolver — it walks every printing in a catalog
+and records which ones each pattern governs. foilkit ships measurements *of*
+printings, not a list of them, and will not grow a database to keep one tool
+happy.
+
+**Implications:** The tool still runs in both offline modes
+(`--evidence-only`, `--fixture`) with no catalog at all, which is what CI and a
+contributor without one use. Subtask 7 turns this into a build-time input
+question, because the hosted editor has no database at read time.
+
+---
+
+## 2026-09-01 — The pipeline job prompts were stripped too
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** The auto-caption block embedded in 39 of the 44
+`reference/pipeline/jobs/*.json` prompts was removed, alongside the transcript
+sections in all 44 `notes.md` and the inline quotes in the 4 `gemini-spec.md`
+files the content rules named.
+
+**Why:** The rules named the notes and the four specs. They did not name the job
+files — but the job files carried considerably MORE transcript than the notes
+did, and the rule's reason (the creator's words are the creator's, exactly as
+the frames are) covers them exactly. Following the letter would have missed the
+larger half.
+
+**Implications:** Each prompt now carries a note saying what was there and that
+`fetch-reference.sh` writes it back locally, from a source the operator fetched
+themselves. The prompt rubric — the part that is ours — is untouched, so the
+pipeline stays reproducible for anyone who has the media.
+
+---
+
+## 2026-09-01 — The parity harness renders both sides through ONE page
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** `tools/parity/` takes its shader, material, pattern and canon
+sources as URL parameters. The moving receipt was measured by pointing the same
+page at foilkit's `packages/*/dist` and at a plain `tsc` build of DeckPal's
+`shader.ts` + `patterns.ts`.
+
+**Why:** The plan called for running DeckPal's harness in DeckPal and foilkit's
+in foilkit. Those are two different pages, and a byte difference between them
+would have been unattributable — different chrome, different backdrop, different
+card rect. Holding the page fixed makes the code the only variable, which is the
+claim the receipt is trying to support.
+
+**Implications:** A deviation from the plan, and a strengthening one. It also
+leaves a general instrument rather than a one-off: the same harness re-runs the
+canon recheck under a future contract bump (one run per law, compared on mean
+absolute error), and it is the seed of subtask 6's stress demo.
+
+---
+
+## 2026-09-01 — Canon files frozen; tunedUnderContract deliberately not moved
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** All 32 canon files now record every contract uniform and every
+declared param explicitly, at the value already in effect. 22 widened — the 21
+saved on 2026-08-02, plus `tinsel-ii`, which lacked only `uP4`. Ten were already
+full. `tunedUnderContract` was not touched.
+
+**Why:** A canon file claims to be a full snapshot. Twenty-one inherited the
+eight R4–R6 composite dials from `GLOBAL_DEFAULTS` at read time, which is a
+promise to track a code constant — harmless while the constant lived next door,
+not harmless once it lives in a separately versioned package.
+
+**Implications:** Recording an inherited default is not a tuning decision, so
+those 21 are still `tunedUnderContract: 1` and still in the retune queue. The
+zero-delta harness re-ran 45/45 byte-identical after the freeze, which is the
+only acceptable evidence for a "nothing changed visually" claim. Undeclared
+params and `uScanBase` are not written, for the same reason: writing them would
+assert decisions nobody made.
+
+---
+
+## 2026-09-01 — The lab shell did not come across
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** `FoilLab.tsx`, `CanonLab.tsx`, `MaskProvenance.tsx`, `ui.tsx` and
+the `api.ts` HTTP client stayed in DeckPal. The coupling-free view code —
+`CardViewer`, `useTilt`, `ViewTransform`, `MaskEditor`, `WindowEditor` — came,
+under `@foilkit/three/react`.
+
+**Why:** The extraction plan's package map named `buildFoilMaterial`,
+`CardViewer` and `useTilt` for `@foilkit/three` and nothing else. The lab shell
+is bound to DeckPal's router, its query client and its API prefix; the hosted
+contribution editor is its replacement, not its port.
+
+**Implications:** This is a real loss if the origin branches are deleted before
+anyone decides otherwise — roughly 2,700 lines of working editor UI, including
+the canon lab's slider layout and the provenance panel. **Flagged for the
+maintainer rather than settled here.** The drawing surfaces subtask 8 would
+rebuild around are the part that came, which was the expensive half.
+
+---
+
+## 2026-09-01 — Extraction closeout: the evidence JSONs carry no third-party narration
+
+**Decided by:** Claude Fable 5 on behalf of @cheyras
+
+**Decision:** Five things, all of them consequences of one rule — `data/**` is
+CC0, and a CC0 dedication can only cover material this project has standing to
+dedicate.
+
+**1. The quote scrub.** `data/foil-card-assignments.json` and
+`data/foil-pattern-usage.json` carried **162 YouTube-attributed
+`sources[].quote` strings, ~2,517 words**, of which **127 were not marked as
+paraphrase**, the longest verbatim run was 39 words, and one was labelled
+"cleaned auto-caption" in the file itself. Every one of the 162 has been
+rewritten as a short paraphrase in the maintainer's voice, prefixed
+`Paraphrase (…)`, with the factual claim preserved — set names, pattern
+identifications, physical descriptions, demo cards — and the attribution
+normalised to video id (the `url`) plus chapter and timestamp. **162 of 162 are
+now marked; 0 unmarked.** Where a timestamp was never recorded the text says so
+rather than inventing one. Both files also carry a `$comment` stating the policy,
+so the next contributor reads the rule before adding a row.
+
+**2. The caption write-back that did not exist.** `reference/README.md` and all
+39 `pipeline/jobs/*.json` prompts claimed `fetch-reference.sh` "writes the
+caption block back into this slot". No such capability existed. Rather than
+delete the claim, it was made true and honest: the docs now say the captions
+were **removed from the repository** because they are third-party narration, and
+`fetch-reference.sh --captions` (`--captions-only` to skip the video cut) slices
+each pattern's chapter range out of yt-dlp's auto-subtitles into
+`reference-media/.captions/<slug>.txt`, which the existing `reference-media/`
+gitignore rule already covers. Each of the 39 jobs names that path in a new
+`captionsFile` field; `pipeline/gemini_vision.py` appends the text when the file
+is present and runs on the frames alone when it is not. `RECEIPT.md` carries a
+dated correction of the same claim.
+
+**3. The pkmn.gg citations stay.** Ten `sources[].url` entries in
+`data/foil-card-assignments.json` (and the ten hostnames the derived index
+keeps) point at pkmn.gg. **They are kept.** pkmn.gg was ruled out as an ASSET
+source — we do not ship its images or its data — and that ruling says nothing
+about citing it. These are provenance records of where an observation came from:
+nominative use of the name, a URL, and our own restatement of what it showed.
+Deleting them would make the corpus *less* checkable while removing nothing that
+was ever copied.
+
+**4. The usage index no longer knows a host.** `tools/build-usage-index.mjs`
+hard-coded `http://127.0.0.1:3712/deckscout/api` for its optional coverage
+report — a DeckPal address, in a repository with no catalog. The URL is now an
+opt-in `--api <base-url>` flag or `FOILKIT_CATALOG_API` env var **with no default
+baked in**; with neither, the report is skipped cleanly and the output file is
+unaffected, as it always was. Both index builders also had stale extraction
+paths (`../../research/*` → `apps/web/src/foil/*`) and could not run at all;
+they now read `data/` and write `packages/resolver/src/`. Regenerating with the
+fixed paths reproduces both committed indexes **byte for byte**, which is the
+evidence that the path fix is right and that no quote text ever reached them.
+`reference/fetch-reference.sh` additionally had a latent `set -u` failure —
+`local id="$1" out="…$id…"` aborts under bash 5.2 — fixed in the same pass.
+
+**5. Verification.** The resolver digest probe re-ran over the same 10,312
+inputs: `8541aa1b389d5a8b04508aa237189dce196ef470f358dc913c8c9584beafc367`,
+**identical to the receipt**, and the two output files diff clean line for line —
+the scrub moved no guess. 177/177 tests pass, `reuse lint` clean.
+
+**Why:** Third-party narration in a CC0 file is the one defect that makes the
+dedication itself false, and the dataset is the half of this project that other
+people are meant to be able to take. The evidentiary value of a citation is the
+claim plus the pointer, not the wording; paraphrase keeps all of the first and
+loses none of the second.
+
+**Implications:** These were the last open items before DeckPal's `foil/*`
+branches are deleted. Four verification footnotes belong with them, because each
+one looks like a discrepancy until it is explained:
+
+- **The contract stamp is 2, not 4.** The extraction spec says canon files stamp
+  contract 4; revision 4b renumbered the contract sequence, and 2 is the value
+  that survived. The spec's "4" is superseded, not violated.
+- **`foil/tooling-research` was a path SUBSET of `foil/main`.** Nothing was lost
+  by extracting from `foil/main` alone; there was no second corpus to merge.
+- **The literal string "Transcript excerpt" appears in two mid-history commit
+  READMEs.** It is a *reference to* the section that was stripped, not the
+  section's content. `git grep -ci transcript` at HEAD hits four files, all of
+  them meta.
+- **`MANIFEST.json`'s frame check is width-only.** Heights were verified by hand
+  this round: 344/344 frames at 270 px, matching the recorded 480 × 270.
+
+**Flagged, not fixed — for the maintainer.** The scan that closed item 1 also
+looked at the **340 non-YouTube quotes** in the same two files, and they have the
+same shape of exposure: the longest is **83 words from insights.collexy.com**,
+with 177 Bulbapedia quotes (longest 56 words), 14 PokeBeach (58) and 9
+BleedingCool (34). Bulbapedia is CC-BY-SA and Collexy reserves its rights;
+neither is CC0-dedicatable by us. This closeout was scoped to the YouTube
+narration and deliberately did not widen itself. **It is the obvious next
+scrub**, and it is recorded here so that deleting the origin branches does not
+delete the knowledge that it is outstanding.
 
 ---
 
@@ -251,4 +694,4 @@ Recorded here so they are not mistaken for settled:
 - [Pre-History](Pre-History) — the decisions made before this repository existed, as their commit messages
 - [Home](Home) — the routing table for the repo/wiki split
 
-_Last updated by Claude Fable 5 on behalf of @cheyras — 2026-08-31_
+_Last updated by Claude Fable 5 on behalf of @cheyras — 2026-09-01_
