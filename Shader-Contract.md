@@ -106,6 +106,64 @@ This exists so that supplying genuine glyph art needs **zero code change** — a
 so that shipping without it is a supported state rather than a broken one. See
 `NOTICE-CONVENTIONS.md` for what an asset has to carry before it may land there.
 
+### Ink-design slot
+
+The **second, orthogonal layer of a reverse holo**, added by R8-INK
+(2026-09-07). The FOIL is embossed micro-texture in aluminium — physical,
+procedural, one of the 43 types. The **DESIGN** is opaque ink printed over that
+sheet, blocking it: an artist's layout from TPCi, which procedural will
+never converge on because there is nothing to converge to. A dozen visually
+different reverses share one vertical-sheen sheet.
+
+So it is **data**, not a recipe: `data/ink-designs.json` + `data/ink-tiles/`,
+resolved per printing by `@foilkit/resolver`'s `resolveInk` on
+`(scope, type, variantKind)` + rarity, resolving **card > subset > set > era**.
+It enters `main()` where the mask tiers already live — as COVERAGE, scoped to
+the mask before the mask is reduced by it, because ink printed on a foil sheet
+cannot exist where there is no sheet.
+
+| Uniform | Type | Meaning |
+|---|---|---|
+| `uInkTex` | `sampler2D` | ONE lattice CELL. **Alpha is ink coverage**; colour is ignored. Falls back to a transparent 1x1 so the sampler is always valid |
+| `uInkOn` | `float` | `1` = the design tier OWNS this card's design layer, so recipes carrying a procedural stand-in must yield |
+| `uInkDraw` | `float` | `1` = actually draw the tile. `0` with `uInkOn 1` means the IMAGE ALREADY SHOWS the reverse printing |
+| `uInkTile` | `vec4` | `x` = tiles across the card WIDTH, `y`/`z` = lattice phase in cells, `w` = rotation in turns |
+| `uInkJitter` | `float` | Per-cell positional jitter, in cell fractions |
+| `uInkStagger` | `float` | Odd-row x offset in cells: `0` = square grid, `0.5` = brick |
+| `uInkStrength` | `float` | How completely the ink blocks the foil beneath it: `m *= 1 - uInkStrength * inkCoverage(uv) * m` |
+| `uInkTone` | `float` | How far the blocked field lifts toward paper white. `0` — the default — leaves the design visible purely as ABSENCE of foil, which is all a scan of the normal printing can honestly support |
+
+**A tile and six numbers, not a card-sized raster.** Overprints are periodic, so
+this scales by construction where a per-card image would not. A tile is one cell
+and the shader repeats it, so its edges must meet their own opposites;
+`tools/build-ink-index.mjs` measures every tile's seam on every build and only 0
+passes. (`pinstripe-diagonal.svg` shipped at 66/255 across its own wrap — a grid
+line down every card it was used on, in a file whose own `desc` said "tiles
+seamlessly".)
+
+**`uInkOn 0` is the whole no-op argument.** Surface-owned and **STRUCTURAL** —
+never a slider, never in a canon file — defaulting to 0, and every added
+instruction sits inside its branch. That is why this was NOT a
+composite-contract bump, and it is proven rather than argued: `tools/parity`
+rendered all 45 recipes on the blank base before and after, **45/45
+byte-identical**, against a control pair that was itself 45/45.
+
+**The five states the resolver reports, and the two gates each drives:**
+
+| `state` | `uInkOn` | `uInkDraw` | What it means |
+|---|---|---|---|
+| `none` | 0 | 0 | No row keys this printing. **Nothing is drawn** — an unkeyed series inherits no other era's design |
+| `queued` | 0 | 0 | A row matched, but its tile is a trademarked mark we may not trace. The slot is empty ON PURPOSE and the recipe keeps its procedural fallback |
+| `no-ink` | 0 | 0 | A row matched and RECORDS that no tile is wanted (Legendary Collection). A decision, not queued work |
+| `design` | 1 | 1 | A tile resolved; the recipe stops guessing and the tile is drawn |
+| `in-scan` | 1 | **0** | The scan is MEASURED as already carrying the reverse printing. The recipe still stops guessing; we simply do not draw ours on top |
+
+That last row is the point of splitting the gates. Leaving `uInkOn` at 0 there
+would put the ring-and-dot grid back on top of a printing that already has one.
+Only a **measured** `reverse` in `data/frames.json` suppresses; `unknown` draws.
+
+Contract document: [`docs/INK-DESIGN.md`](https://github.com/cheyras/foilkit/blob/main/docs/INK-DESIGN.md).
+
 ### Per-recipe parameters
 
 `uP0` … `uP5`, all `float`, meaning defined per recipe and surfaced as labelled
@@ -275,4 +333,4 @@ archive manifest versions. See [Provenance Model](Provenance-Model).
 - [Provenance Model](Provenance-Model) — the mask tier that beats the layout tier
 - [Pre-History](Pre-History) — rounds R0–R7, where this contract was argued into shape
 
-_Last updated by Claude Fable 5 on behalf of @cheyras — 2026-08-31_
+_Last updated by Claude Fable 5 on behalf of @cheyras — 2026-09-07_
