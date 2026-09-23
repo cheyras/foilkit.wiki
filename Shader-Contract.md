@@ -42,6 +42,10 @@ masked, gained, and composited by the shared `main()`.
 Honest output range is `0 .. ~1.5`, but only the metalness path preserves
 anything above `1.0`; the additive path clamps to `1.0`.
 
+## Optional geometric input
+
+A surface may opt into tangent-space view direction while recipes retain the same `vec2 tilt` entry point. The vector runs surface-to-camera with x/y on the transformed UV/card axes and +z on the inverse-transpose front normal, including reflections. Hierarchy-induced shear uses a documented Gram-Schmidt frame; singular/non-finite frames use +z. Direct uniform writers must provide a finite normalized vector because helper sanitization does not cover their writes. The Three implementation is a planar-center approximation, not per-fragment perspective parallax or a physical-fidelity claim; the default assembly is unchanged. See the repository's canonical `docs/SHADER-CONTRACT.md` for the precise API and bounds. Conceptual reference: [Cyanilux's stylized holofoil breakdown](https://www.cyanilux.com/tutorials/holofoil-card-shader-breakdown/).
+
 ## The uniform contract
 
 ### Core
@@ -333,4 +337,4 @@ archive manifest versions. See [Provenance Model](Provenance-Model).
 - [Provenance Model](Provenance-Model) — the mask tier that beats the layout tier
 - [Pre-History](Pre-History) — rounds R0–R7, where this contract was argued into shape
 
-_Last updated by Claude Fable 5 on behalf of @cheyras — 2026-09-07_
+_Last updated by Codex on behalf of @cheyras — 2026-09-22_
