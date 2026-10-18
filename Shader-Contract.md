@@ -168,6 +168,28 @@ Only a **measured** `reverse` in `data/frames.json` suppresses; `unknown` draws.
 
 Contract document: [`docs/INK-DESIGN.md`](https://github.com/cheyras/foilkit/blob/main/docs/INK-DESIGN.md).
 
+### Card-space view and etch plate (R9-PLATES, 2026-10-17)
+
+Two structural additions, both no-ops until used — proven 45/45 byte-identical
+through `tools/parity`. All are **surface-owned**: never a slider, never in a
+canon file.
+
+| Uniform | Type | Meaning |
+|---|---|---|
+| `uTiltMax` | `float` | How far the card can rotate, in radians. The three stage overwrites it every frame; the default matches `STAGE_DEFAULTS.maxTiltDeg` (16°) |
+| `uCamDist` | `float` | Camera distance in card widths, also written by the stage each frame |
+| `uEtchTex` | `sampler2D` | The etch plate: a raster separate from the foil mask carrying an etched card's printed texture. Linear, `1` = etched; sampled in image space with the hand mask's one-flip convention |
+| `uEtchOn` | `float` | `1` = a plate is supplied. `0` — the default, every card today — executes nothing |
+| `uEtchTexel` | `vec2` | One texel of the plate, for the slope taps |
+| `uEtchRelief` | `float` | Strength of the relief glint: the difference between a bumped and a flat facet under a key light above the camera |
+| `uEtchBump` | `float` | Bump height applied to the plate's slope |
+
+`main()` fills three **per-fragment globals** before `foilPattern()` runs, so a
+recipe may read them; recipes written before R9 never do and render unchanged:
+`gViewTS` (unit vector from the fragment to the eye in card tangent space —
+x right, y up, z out of the face, `(0,0,1)` head-on), `gEtch` (the plate value,
+0 with no plate) and `gEtchSlope` (its gradient per texel step).
+
 ### Per-recipe parameters
 
 `uP0` … `uP5`, all `float`, meaning defined per recipe and surfaced as labelled
@@ -337,4 +359,4 @@ archive manifest versions. See [Provenance Model](Provenance-Model).
 - [Provenance Model](Provenance-Model) — the mask tier that beats the layout tier
 - [Pre-History](Pre-History) — rounds R0–R7, where this contract was argued into shape
 
-_Last updated by Codex on behalf of @cheyras — 2026-09-22_
+_Last updated by Claude Opus 5.5 on behalf of @cheyras — 2026-10-18_
